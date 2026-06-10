@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PDKS Bulut Yönetim Paneli</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        body { background-color: #f4f6f9; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        .login-container { max-width: 400px; margin-top: 10%; }
+        .card { border: none; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.05); }
+        .navbar { background-color: #1e3d59 !important; }
+        .btn-primary { background-color: #1e3d59; border: none; }
+        .btn-primary:hover { background-color: #173046; }
+        .badge-giris { background-color: #2ec4b6; }
+        .badge-mola-bas { background-color: #e71d36; }
+        .badge-mola-bit { background-color: #ff9f1c; }
+        .badge-cikis { background-color: #011627; }
+    </style>
+</head>
+<body>
+
+   <script>
+        // --- AYARLAR ---
+        const SUPABASE_URL = "https://gddvyfakklibyqbgmpau.supabase.co"; 
+        const SUPABASE_KEY = "sb_publishable_GJ7xuYvPTFvxyllTjuJJoA_voBf6IFz"; 
+        const ADMIN_PASSWORD = "ssba"; // <--- Giriş şifreni buraya yazabilirsin
+
+        // Supabase Bağlantısını Başlat
+        const supabase = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    </script>
+    <div id="loginSection" class="container login-container">
+        <div class="card p-4">
+            <div class="text-center mb-4">
+                <i class="fa-solid fa-user-lock fa-3x text-primary mb-2" style="color: #1e3d59 !important;"></i>
+                <h4>PDKS Giriş</h4>
+                <p class="text-muted small">Lütfen yönetici şifrenizi giriniz</p>
+            </div>
+            <div class="mb-3">
+                <input type="password" id="passInput" class="form-control text-center" placeholder="••••••">
+            </div>
+            <button onclick="loginCheck()" class="btn btn-primary w-100">Giriş Yap</button>
+            <div id="loginError" class="text-danger text-center mt-2 small" style="display:none;">Hatalı Şifre!</div>
+        </div>
+    </div>
+
+    <div id="mainSection" style="display: none;">
+        <nav class="navbar navbar-dark bg-dark mb-4 shadow">
+            <div class="container-fluid">
+                <span class="navbar-brand mb-0 h1"><i class="fa-solid fa-chart-line me-2"></i>PDKS Canlı Takip</span>
+                <button onclick="logout()" class="btn btn-sm btn-outline-light"><i class="fa-solid fa-right-from-bracket"></i> Çıkış</button>
+            </div>
+        </nav>
+
+        <div class="container-fluid px-4">
+            <div class="row">
+                <div class="col-md-4 mb-4">
+                    <div class="card p-4 h-100">
+                        <h5 class="card-title mb-3"><i class="fa-solid fa-user-plus text-primary me-2"></i>Yeni Personel Kaydı</h5>
+                        <div class="mb-3">
+                            <label class="form-label small">Adı Soyadı</label>
+                            <input type="text" id="pAd" class="form-control" placeholder="Örn: Ahmet Yılmaz">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label small">Kart Numarası (RFID ID)</label>
+                            <input type="text" id="pKart" class="form-control" placeholder="Örn: 0008324155">
+                        </div>
+                        <div class="row">
+                            <div class="col">
+                                <label class="form-label small">Mesai Başlangıç</label>
+                                <input type="time" id="pBas" class="form-control" value="12:00">
+                            </div>
+                            <div class="col">
+                                <label class="form-label small">Mesai Bitiş</label>
+                                <input type="time" id="pBit" class="form-control" value="20:00">
+                            </div>
+                        </div>
+                        <button onclick="addPersonel()" class="btn btn-primary w-100 mt-4">Sisteme Kaydet</button>
+                        <div id="saveAlert" class="alert alert-success mt-3 p-2 small text-center" style="display:none;">Personel Başarıyla Eklendi!</div>
+                    </div>
+                </div>
+
+                <div class="col-md-8 mb-4">
+                    <div class="card p-4 h-100">
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <h5 class="card-title m-0"><i class="fa-solid fa-users text-primary me-2"></i>Bugünün Personel Durumları</h5>
+                            <button onclick="loadDashboard()" class="btn btn-sm btn-light border"><i class="fa-solid fa-rotate"></i> Güncelle</button>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="table table-hover align-middle">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Personel</th>
+                                        <th>Giriş Saati</th>
+                                        <th>Gecikme</th>
+                                        <th>Çıkış Saati</th>
+                                        <th>Toplam Mola</th>
+                                        <th>İşlem</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="reportTableBody">
+                                    </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Giriş Kontrolü
+        function loginCheck() {
+            const pass = document.getElementById('passInput').value;
+            if(pass === ADMIN_PASSWORD) {
+                document.getElementById('loginSection').style.display = 'none';
+                document.getElementById('mainSection').style.display = 'block';
+                loadDashboard();
+                // 30 saniyede bir sayfayı otomatik yenile (Canlı takip için)
+                setInterval(loadDashboard, 30000);
+            } else {
+                document.getElementById('loginError').style.display = 'block';
+            }
+        }
+
+        function logout() {
+            document.getElementById('passInput').value = '';
+            document.getElementById('loginSection').style.display = 'block';
+            document.getElementById('mainSection').style.display = 'none';
+        }
+
+        // Buluta Personel Ekleme
+        async function addPersonel() {
+            const ad = document.getElementById('pAd').value;
+            const kart = document.getElementById('pKart').value;
+            const bas = document.getElementById('pBas').value;
+            const bit = document.getElementById('pBit').value;
+
+            if(!ad || !kart || !bas || !bit) { alert('Lütfen tüm alanları doldurun!'); return; }
+
+            const { data, error } = await supabase
+                .from('personeller')
+                .insert([{ kart_no: kart, ad_soyad: ad, mesai_baslangic: bas, mesai_bitis: bit }]);
+
+            if (error) {
+                alert('Hata oluştu (Kart numarası zaten kayıtlı olabilir): ' + error.message);
+            } else {
+                document.getElementById('saveAlert').style.display = 'block';
+                document.getElementById('pAd').value = '';
+                document.getElementById('pKart').value = '';
+                setTimeout(() => { document.getElementById('saveAlert').style.display = 'none'; }, 3000);
+                loadDashboard();
+            }
+        }
+
+        // Personel Silme
+        async function deletePersonel(id) {
+            if(confirm('Bu personeli silmek istediğinize emin misiniz?')) {
+                await supabase.from('personeller').delete().eq('id', id);
+                loadDashboard();
+            }
+        }
+
+        // Verileri Çekip Raporu Oluşturma ve Mola Hesaplama Motoru
+        async function loadDashboard() {
+            // 1. Tüm personelleri çek
+            const { data: personeller } = await supabase.from('personeller').select('*');
+            
+            // 2. Bugünün hareketlerini çek
+            const bugun = new Date().toISOString().split('T')[0];
+            const { data: hareketler } = await supabase
+                .from('hareketler')
+                .select('*')
+                .gte('zaman', bugun + 'T00:00:00Z')
+                .lte('zaman', bugun + 'T23:59:59Z');
+
+            const tbody = document.getElementById('reportTableBody');
+            tbody.innerHTML = '';
+
+            if(!personeller) return;
+
+            personeller.forEach(p => {
+                // Bu personele ait bugünün hareketlerini filtrele ve sırala
+                const pIslemler = hareketler ? hareketler.filter(h => h.personel_id === p.id).sort((a,b) => a.id - b.id) : [];
+
+                let girisSaati = "-";
+                let gecikme = "0 dk";
+                let cikisSaati = "-";
+                let toplamMolaSuresi = 0; // Dakika cinsinden
+
+                if(pIslemler.length > 0) {
+                    // Giriş Bilgisi
+                    const girisObj = pIslemler.find(h => h.hareket_tipi === 'GIRIS');
+                    if(girisObj) {
+                        girisSaati = new Date(girisObj.zaman).toLocaleTimeString('tr-TR', {hour: '2-digit', minute:'2-digit'});
+                        if(girisObj.gecikme_dakika > 0) {
+                            gecikme = `<span class="text-danger font-weight-bold">${girisObj.gecikme_dakika} dk Geç</span>`;
+                        }
+                    }
+
+                    // Çıkış Bilgisi
+                    const cikisObj = pIslemler.find(h => h.hareket_tipi === 'CIKIS');
+                    if(cikisObj) {
+                        cikisSaati = new Date(cikisObj.zaman).toLocaleTimeString('tr-TR', {hour: '2-digit', minute:'2-digit'});
+                    }
+
+                    // Mola Süresi Hesaplama
+                    let molaBaslangicZamani = null;
+                    pIslemler.forEach(h => {
+                        if(h.hareket_tipi === 'MOLA_BASLANGIC') {
+                            molaBaslangicZamani = new Date(h.zaman);
+                        } else if(h.hareket_tipi === 'MOLA_BITIS' && molaBaslangicZamani != null) {
+                            const molaBitisZamani = new Date(h.zaman);
+                            const farkMs = molaBitisZamani - molaBaslangicZamani;
+                            toplamMolaSuresi += Math.floor(farkMs / 1000 / 60);
+                            molaBaslangicZamani = null;
+                        }
+                    });
+
+                    // Eğer personel şu an hala moladaysa, mola süresini şu ana kadar geçen süreyle hesapla
+                    const sonHareket = pIslemler[pIslemler.length - 1];
+                    if(sonHareket.hareket_tipi === 'MOLA_BASLANGIC') {
+                        const suAn = new Date();
+                        const farkMs = suAn - new Date(sonHareket.zaman);
+                        toplamMolaSuresi += Math.floor(farkMs / 1000 / 60);
+                        toplamMolaSuresi = toplamMolaSuresi + " dk <span class="badge badge-mola-bas">Şuan Molada</span>";
+                    } else {
+                        toplamMolaSuresi = toplamMolaSuresi + " dk";
+                    }
+                }
+
+                // Satırı Tabloya Yaz
+                tbody.innerHTML += `
+                    <tr>
+                        <td>
+                            <div class="fw-bold">${p.ad_soyad}</div>
+                            <small class="text-muted">Mesai: ${p.mesai_baslangic} - ${p.mesai_bitis}</small>
+                        </td>
+                        <td>${girisSaati}</td>
+                        <td>${gecikme}</td>
+                        <td>${cikisSaati}</td>
+                        <td><i class="fa-solid fa-mug-hot text-secondary me-1"></i> ${toplamMolaSuresi}</td>
+                        <td>
+                            <button onclick="deletePersonel(${p.id})" class="btn btn-sm btn-outline-danger"><i class="fa-solid fa-trash"></i></button>
+                        </td>
+                    </tr>
+                `;
+            });
+        }
+    </script>
+</body>
+</html>
